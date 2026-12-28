@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rusutsu ski run map</title>
+<meta name="description" content="Interactive map of the ski runs and lifts at Rusutsu, Hokkaido. Filter by level, find ungroomed and night runs, and see where you are.">
+<meta name="theme-color" content="#12395b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2312395b'/%3E%3Cpath d='M4 25 13 9l5 8 3-4 7 12z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" role="region" aria-label="Map of Rusutsu ski runs"></div>
+<div id="status" role="status" hidden><span id="statusText"></span><button id="retry" type="button" hidden>Try again</button></div>
+
+<aside id="panel" aria-label="Runs">
+  <header>
+    <h1>Rusutsu runs</h1>
+    <button id="toggle" type="button" aria-expanded="false" aria-controls="body">Show list</button>
+  </header>
+  <div id="levels" role="group" aria-label="Filter by level"></div>
+  <div id="body">
+    <section id="detail" hidden aria-live="polite"></section>
+    <div id="browse">
+      <div class="row">
+        <input id="search" type="search" placeholder="Find a run" aria-label="Find a run">
+        <select id="mountain" aria-label="Mountain">
+          <option value="">All mountains</option><option value="West">West Mt.</option><option value="East">East Mt.</option><option value="Isola">Mt. Isola</option>
+        </select>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" id="ungroomed"> Ungroomed only</label>
+        <label><input type="checkbox" id="night"> Night skiing only</label>
+        <label><input type="checkbox" id="lifts" checked> Show lifts</label>
+      </div>
+      <div id="list"></div>
+      <footer>
+        <p>Dashed lines are ungroomed runs. Levels, lengths and slopes come from the <a href="https://rusutsu.com/en/trail-map/" rel="noopener">resort's trail map</a>. Lines come from OpenStreetMap volunteers and can be incomplete or slightly off.</p>
+        <p>This is an unofficial map. Check the resort for closures, and follow signs and ropes on the mountain.</p>
+      </footer>
+    </div>
+  </div>
+</aside>
+<noscript>This map needs JavaScript.</noscript>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="runs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
