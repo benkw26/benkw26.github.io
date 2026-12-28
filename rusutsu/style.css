@@ -10,8 +10,7 @@ body{font:400 16px/1.4 Overpass,"Hiragino Sans","Noto Sans JP",system-ui,sans-se
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid #f5a800;outline-offset:2px}
-#map{position:absolute;inset:0;background:var(--ice)}
-.hill{mix-blend-mode:multiply}
+#map{position:absolute!important;inset:0;background:var(--ice)}
 #panel{position:absolute;z-index:1000;background:var(--snow);display:flex;flex-direction:column;left:0;right:0;bottom:0;max-height:62dvh;border-top:4px solid var(--night);padding-bottom:env(safe-area-inset-bottom)}
 #panel header{display:flex;align-items:center;justify-content:space-between;padding:10px 16px 6px}
 h1{font-size:22px;font-weight:800;line-height:1.1;margin:0;color:var(--night);letter-spacing:-.01em}
@@ -44,20 +43,25 @@ footer p{margin:0 0 8px} a{color:#12538a}
 #detail .back{border:0;background:none;padding:0;min-height:40px;color:#12538a;text-decoration:underline;text-underline-offset:3px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;margin:0}
 dt{color:var(--mute)} dd{margin:0;font-weight:600}
-#status{position:absolute;z-index:1001;top:calc(12px + env(safe-area-inset-top));left:62px;right:62px;margin:auto;max-width:360px;background:var(--night);color:#fff;padding:10px 14px;border-radius:4px;font-size:15px}
+#status{position:absolute;z-index:1001;top:calc(12px + env(safe-area-inset-top));left:62px;right:82px;margin:auto;max-width:360px;background:var(--night);color:#fff;padding:10px 14px;border-radius:4px;font-size:15px}
 #status button{margin-top:8px;display:block;border:0;border-radius:3px;background:#fff;color:var(--night);font-weight:600;padding:8px 12px;min-height:40px}
-.leaflet-container{font:inherit}
-.leaflet-container .leaflet-control-attribution{font-size:11px}
-.leaflet-bar a,.leaflet-touch .leaflet-bar a{color:var(--night);width:40px;height:40px;line-height:40px}
-.leaflet-bar a:has(svg){display:flex;align-items:center;justify-content:center}
-.leaflet-bar a svg{width:22px;height:22px}
-.leaflet-tooltip.name{background:none;border:0;box-shadow:none;padding:0;font-weight:600;font-size:13px;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 2px #fff}
-.leaflet-tooltip.name:before{display:none}
-.hide-names .leaflet-tooltip.name{display:none}
-@media (max-width:759px){.leaflet-bottom{bottom:calc(122px + env(safe-area-inset-bottom))}}
+#ski{margin:2px 0 14px;border:0;border-radius:4px;background:var(--night);color:#fff;font-weight:600;min-height:48px;min-width:130px;padding:8px 22px}
+.maplibregl-map{font:inherit}
+.maplibregl-ctrl-group button{width:42px;height:42px;color:var(--night)}
+.maplibregl-ctrl-group button svg{display:block;margin:auto;width:22px;height:22px}
+.maplibregl-ctrl-group button.word{width:62px;font-weight:600;font-size:15px}
+.maplibregl-popup-content{padding:10px 14px;font-size:15px;border-radius:4px}
+.name{font-weight:600;font-size:13px;color:var(--ink);text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;pointer-events:none;white-space:nowrap;padding-bottom:6px}
+.me{width:20px;height:20px;border-radius:50%;background:#1f6fb8;border:3px solid #fff;box-shadow:0 0 0 2px #1f6fb8}
+@media (max-width:759px){
+ #panel{max-height:56dvh}
+ .skiing header,.skiing #levels,.skiing .back,.skiing dl,.skiing .ja{display:none!important}
+ .skiing #detail{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px}
+ .skiing #detail h2{font-size:20px} .skiing #ski{margin:0;min-width:96px}
+}
 @media (min-width:760px){
  #panel{right:auto;top:0;width:360px;max-height:none;border-top:0;border-right:4px solid var(--night)}
  #panel header{padding-top:18px;padding-bottom:12px} h1{font-size:28px}
  #toggle{display:none} #body{display:block;flex:1} #map{left:360px}
- #status{left:calc(360px + 70px);right:70px}
+ #status{left:calc(360px + 70px);right:90px}
 }
