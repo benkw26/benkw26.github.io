@@ -13,7 +13,7 @@
 const KEY="bluffnight1",app=document.getElementById("app"),$=i=>document.getElementById(i);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rnd=pickOne;
-let S={v:"setup",players:[],nid:1,decks:["en"],gen:[],used:[],level:0,mins:3,turn:0,r:null},sample=null,busy=false,note="",open=false,tick;
+let S={v:"setup",players:[],nid:1,decks:["en"],gen:[],used:[],level:0,mins:3,turn:0,r:null},sample=null,busy=false,note="",open=false,sure=false,tick;
 const P=id=>S.players.find(p=>p.id===id)||{name:"?"};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const pool=()=>[...builtIn(S.decks),...(S.decks.includes("gen")?S.gen:[])].filter(c=>!S.level||c.l===S.level);
@@ -37,7 +37,7 @@ setup(){
   <form id="addf" class="row"><input id="pname" maxlength="20" placeholder="Name" aria-label="Player name" autocomplete="off" ${n>8?"disabled":""}><button ${n>8?"disabled":""}>Add</button></form>
   <ul>${S.players.map(p=>`<li><span>${esc(p.name)}</span>${scored?`<strong>${p.score}</strong>`:""}<button data-a="del" data-x="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join("")}</ul>
   <button class="go" data-a="start" ${n<3||!pool().length?"disabled":""}>${n<3?`Add ${3-n} more to start`:"Deal roles"}</button>
-  ${scored?`<p style="margin-top:10px"><button data-a="zero">Reset scores</button></p>`:""}
+  ${scored?`<p style="margin-top:10px"><button data-a="zero">${sure?"Tap again to reset":"Reset scores"}</button></p>`:""}
   <h3>Cards (${left()} unplayed)</h3>
   <div class="row">${[["en","English"],["zh","中文"],["gen","Generated "+S.gen.length]].map(([k,l])=>`<button data-a="deck" data-x="${k}" aria-pressed="${S.decks.includes(k)}" ${k==="gen"&&!S.gen.length?"disabled":""}>${l}</button>`).join("")}</div>
   ${sample?`<h3>Generate more cards</h3><div class="row"><input id="theme" maxlength="80" placeholder="Theme, e.g. food, medicine, Hong Kong" aria-label="Theme"></div>
@@ -68,7 +68,7 @@ result(){
   <p>${ok?`${r.l} each for ${esc(P(r.thinker).name)} and ${esc(P(r.truth).name)}.`:`${r.l} for ${esc(P(r.pick).name)}. The Truthteller was ${esc(P(r.truth).name)}.`}${r.call===null?"":r.call===r.truth?` Calling 9up on ${esc(P(r.call).name)} was wrong: ${esc(P(r.thinker).name)} loses 3.`:` Calling 9up on ${esc(P(r.call).name)} was right: 1 point taken.`}</p>
   <div class="card" style="min-height:200px"><div class="term">${esc(r.term)}</div><p>${esc(r.mean)}</p></div>
   <h3>Scores</h3><ul>${[...S.players].sort((a,b)=>b.score-a.score).map(p=>`<li><span>${esc(p.name)}</span><strong>${p.score}</strong></li>`).join("")}</ul>
-  <button class="go" data-a="next">Next round</button><p style="margin-top:12px"><button data-a="setup">Players and cards</button></p>`}
+  <button class="go" data-a="next">Next round</button><p style="margin-top:12px"><button data-a="setup">Players and cards</button> <button data-a="zero">${sure?"Tap again to reset":"Reset scores"}</button></p>`}
 };
 function clock(){
   const c=$("clock");if(!c)return;
@@ -104,7 +104,7 @@ Reply with only a JSON array: [{"term":"...","meaning":"...","category":"...","l
 }
 const A={
   del(x){S.players=S.players.filter(p=>p.id!==+x)},
-  zero(){S.players.forEach(p=>p.score=0)},
+  zero(){if(!sure){sure=true;return}sure=false;S.players.forEach(p=>p.score=0)},
   deck(x){S.decks=S.decks.includes(x)?S.decks.filter(d=>d!==x):[...S.decks,x]},
   mins(x){S.mins=+x},level(x){S.level=+x},call(x){S.r.call=S.r.call===+x?null:+x},
   start(){deal(S.players[S.turn%S.players.length].id);return 1},
@@ -119,7 +119,7 @@ const A={
 };
 app.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(!b||b.disabled)return;
   if(b.dataset.a==="gen")return void generate();
-  const {a,x}=b.dataset,top=A[a](x);draw(top);
+  const {a,x}=b.dataset;if(a!=="zero")sure=false;const top=A[a](x);draw(top);
   if(!top)app.querySelector(`[data-a="${a}"]${x?`[data-x="${x}"]`:""}`)?.focus({preventScroll:true})});
 app.addEventListener("submit",e=>{e.preventDefault();const n=$("pname").value.trim();if(!n||S.players.length>8)return;
   S.players.push({id:S.nid++,name:n,score:0});$("pname").value="";draw();$("pname").focus()});

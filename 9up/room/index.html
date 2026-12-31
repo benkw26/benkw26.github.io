@@ -31,7 +31,7 @@ const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}}
 const put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch{}};
 const token=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
 const clean=s=>String(s??"").trim().slice(0,20);
-let mode="home",note="",peer=null,view=null,last="",end=0,open=false,sel=null,round=-1,closing=false,busy=false;
+let mode="home",note="",peer=null,view=null,last="",end=0,open=false,sel=null,round=-1,closing=false,sure=false,busy=false;
 
 /* ---------- relay: messages are encrypted with a key made from the room code ---------- */
 const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)));
@@ -167,7 +167,7 @@ function connect(){
   const data=m=>{
     if(g!==gen||!m)return;heard=Date.now();
     if(m.t==="who")hi();
-    if(m.t==="state"){got=true;tries=0;net("");busy=false;put(GK,G);show(m.v)}
+    if(m.t==="state"){got=true;tries=0;net("");busy=false;G.way=way;put(GK,G);show(m.v)}
     if(m.t==="bye")home(String(m.why||"The room has closed."));
   };
   if(way<RELAYS.length){
@@ -235,7 +235,7 @@ lobby(){
   <p class="small" style="margin-top:18px">Your phone runs the room, so keep this page open.</p>`:""}
   <h3>How it works</h3><p>Everyone except the Thinker explains the word. The Thinker asks questions and picks who is telling the truth.</p>
   <p>Cards are worth 1 to 3 points by difficulty. Right pick: Thinker and Truthteller both score. Wrong pick: only the 9up 友 who was picked scores.</p><p>The Thinker can also call 9up on one player each round. Right: Thinker +1, that player -1. If it was the Truthteller: Thinker -3.</p>
-  <div class="row">${v.host&&sc?`<button data-a="zero">Reset scores</button>`:""}<button data-a="quit">${v.host?(closing?"Tap again to close":"Close room"):"Leave room"}</button></div>`},
+  <div class="row">${v.host&&sc?`<button data-a="zero">${sure?"Tap again to reset":"Reset scores"}</button>`:""}<button data-a="quit">${v.host?(closing?"Tap again to close":"Close room"):"Leave room"}</button></div>`},
 play(){
   const v=view,clock=v.timed?`<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:18px"><div class="clock" id="clock"></div>${v.host||v.role==="thinker"?`<button data-a="more">Add 1 min</button>`:""}</div>`:"";
   const skip=v.host?`<p style="margin-top:14px"><button data-a="skip">Skip this round</button></p>`:"";
@@ -255,7 +255,7 @@ result(){
   return `<h2>${ok?nm(v.truth)+" was telling the truth":nm(v.pick)+" was 9upping"}</h2>
   <p>${ok?`${+v.l} each for ${nm(v.thinker)} and ${nm(v.truth)}.`:`${+v.l} for ${nm(v.pick)}. The Truthteller was ${nm(v.truth)}.`}${v.call==null?"":v.call===v.truth?` Calling 9up on ${nm(v.call)} was wrong: ${nm(v.thinker)} loses 3.`:` Calling 9up on ${nm(v.call)} was right: 1 point taken.`}</p>
   <div class="card" style="min-height:200px"><div class="term">${esc(v.term)}</div><p>${esc(v.mean)}</p></div><h3>Scores</h3>${list(false,true)}
-  ${v.host?`<button class="go" data-a="deal">Next round</button><p style="margin-top:12px"><button data-a="lobby">Back to lobby</button></p>`:`<p style="margin-top:16px">Waiting for the host to start the next round.</p>`}`}
+  ${v.host?`<button class="go" data-a="deal">Next round</button><p style="margin-top:12px"><button data-a="lobby">Back to lobby</button> <button data-a="zero">${sure?"Tap again to reset":"Reset scores"}</button></p>`:`<p style="margin-top:16px">Waiting for the host to start the next round.</p>`}`}
 };
 function list(kick,sort){
   const p=[...view.players];if(sort)p.sort((a,b)=>b.score-a.score);const sc=sort||p.some(q=>q.score);
@@ -273,6 +273,8 @@ function draw(){
 app.addEventListener("click",async e=>{
   const b=e.target.closest("[data-a]");if(!b||b.disabled)return;const {a,x}=b.dataset;awake();
   if(a!=="quit")closing=false;
+  if(a==="zero"&&!sure){sure=true;draw();return}
+  sure=false;
   if(a==="create"){
     const name=clean($("name").value);if(!name){note="Enter your name first.";draw();$("name").focus();return}
     busy=true;note="";H={code:mkcode(),players:[{id:1,tok:token(),name,score:0,on:true}],nid:2,decks:["en"],level:0,mins:3,used:[],phase:"lobby",r:null,n:0,lastThinker:0};
@@ -296,7 +298,7 @@ app.addEventListener("submit",e=>{
 // Refreshing a phone puts it back in its room
 const h=get(HK),g=get(GK),q=(new URLSearchParams(location.search).get("room")||"").toUpperCase();
 if(h?.code&&(!q||q===h.code)){H=h;H.players.forEach(p=>{p.on=p.id===1;seen.set(p.tok,Date.now())});openHost()}
-else if(g?.code&&(!q||q===g.code)){G={...g,back:true};mode="guest";busy=true;draw();connect()}
+else if(g?.code&&(!q||q===g.code)){G={...g,back:true};mode="guest";way=G.way||0;busy=true;draw();connect()}
 else draw();
 }
 </script></body></html>
