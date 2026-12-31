@@ -30,3 +30,4 @@ li span{flex:1;overflow-wrap:anywhere}li strong{font-size:22px}
 .clock{font-size:52px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1}
 .pick{display:grid;gap:8px}.pick button{min-height:56px;font-size:18px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.fan .nine{font-size:46px;line-height:1.67}

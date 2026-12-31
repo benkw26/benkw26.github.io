@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>吹水局 Bluff night</title>
-<meta name="description" content="A pass-the-phone bluffing party game for 3 to 9 players, in the style of 9upper, Balderdash or the dictionary game. It deals secret roles (Thinker, Truthteller, Bluffers), shows an obscure English or Chinese term, runs a timer and keeps score. Claude can generate more cards on a theme. White cards on a bright red table.">
+<title>9up 之夜</title>
+<meta name="description" content="A pass-the-phone bluffing party game for 3 to 9 players,. It deals secret roles (Thinker, Truthteller, 9up 友), shows an obscure English or Chinese term, runs a timer and keeps score. Claude can generate more cards on a theme. White cards on a bright red table.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&display=swap">
 <link rel="stylesheet" href="style.css">
 </head><body>
@@ -32,8 +32,8 @@ function deal(thinker){
 const V={
 setup(){
   const n=S.players.length,scored=S.players.some(p=>p.score);
-  return `<h1>吹水局 Bluff night</h1><p>One player knows what the word means. Everyone else is making it up.</p><p><a href="room/" style="color:#fff;font-weight:700">Everyone has a phone? Play in a room</a></p>
-  <div class="fan" aria-hidden="true"><div>吹<small>Bluffer</small></div><div>真<small>Truthteller</small></div><div>諗<small>Thinker</small></div></div>
+  return `<h1>9up 之夜</h1><p>One player knows what the word means. Everyone else is 9upping.</p><p><a href="room/" style="color:#fff;font-weight:700">Everyone has a phone? Play in a room</a></p>
+  <div class="fan" aria-hidden="true"><div class="nine">9up<small>9up 友</small></div><div>真<small>Truthteller</small></div><div>諗<small>Thinker</small></div></div>
   <h3 style="margin-top:0">Players (${n} of 9)</h3>
   <form id="addf" class="row"><input id="pname" maxlength="20" placeholder="Name" aria-label="Player name" autocomplete="off" ${n>8?"disabled":""}><button ${n>8?"disabled":""}>Add</button></form>
   <ul>${S.players.map(p=>`<li><span>${esc(p.name)}</span>${scored?`<strong>${p.score}</strong>`:""}<button data-a="del" data-x="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></li>`).join("")}</ul>
@@ -47,13 +47,13 @@ setup(){
   <p role="status">${esc(note)}</p>
   <h3>Talking time</h3><div class="row">${[2,3,5,0].map(m=>`<button data-a="mins" data-x="${m}" aria-pressed="${S.mins===m}">${m?m+" min":"No timer"}</button>`).join("")}</div>
   <h3>How it works</h3><p>Pass the phone so each player sees their role in secret. Everyone except the Thinker then explains the word. The Thinker asks questions and picks who is telling the truth.</p>
-  <p>Right pick: Thinker and Truthteller get 1 point each. Wrong pick: the Bluffer who was picked gets 2.</p>`},
+  <p>Right pick: Thinker and Truthteller get 1 point each. Wrong pick: the 9up 友 who was picked gets 2.</p>`},
 pass(){
   const r=S.r,id=r.order[r.at],p=P(id),t=id===r.truth;
   const head=`<p><strong>${esc(P(r.thinker).name)}</strong> is the Thinker this round. No peeking.</p>`;
   if(!open)return head+`<h2>Pass to ${esc(p.name)}</h2><div class="card back"><span>Only ${esc(p.name)} should look</span></div><button class="go" data-a="show">I'm ${esc(p.name)}, show my card</button><p class="small" style="margin-top:14px">Card ${r.at+1} of ${r.order.length}</p>`;
-  return head+`<div class="card"><b class="big">${t?"真":"吹"}</b><p><strong>${t?"You are the Truthteller":"You are a Bluffer"}</strong></p><div class="term">${esc(r.term)}</div>
-  <p>${t?esc(r.mean):"You don't know this one. Invent a meaning."}</p>${t?`<p class="small">Explain it honestly, in your own words.</p>`:`<p class="small">Stuck? Make it ${esc(r.ideas[id])}.</p>`}</div>
+  return head+`<div class="card"><b class="big">${t?"真":"9up"}</b><p><strong>${t?"You are the Truthteller":"You are a 9up 友"}</strong></p><div class="term">${esc(r.term)}</div>
+  <p>${t?esc(r.mean):"You don't know this one. 9up a meaning."}</p>${t?`<p class="small">Explain it honestly, in your own words.</p>`:`<p class="small">Stuck? Make it ${esc(r.ideas[id])}.</p>`}</div>
   <button class="go" data-a="hide">${r.at+1<r.order.length?"Hide and pass on":"Hide and start"}</button><p style="margin-top:12px"><button data-a="swap">I already know this word, redeal</button></p>`},
 table(){
   const r=S.r;
@@ -63,7 +63,7 @@ table(){
   <button class="go" data-a="lock" ${r.pick===null?"disabled":""}>${r.pick===null?"Pick a player":`Lock in ${esc(P(r.pick).name)}`}</button>`},
 result(){
   const r=S.r,ok=r.pick===r.truth;
-  return `<h2>${ok?`${esc(P(r.truth).name)} was telling the truth`:`${esc(P(r.pick).name)} made it all up`}</h2>
+  return `<h2>${ok?`${esc(P(r.truth).name)} was telling the truth`:`${esc(P(r.pick).name)} was 9upping`}</h2>
   <p>${ok?`1 point each for ${esc(P(r.thinker).name)} and ${esc(P(r.truth).name)}.`:`2 points for ${esc(P(r.pick).name)}. The Truthteller was ${esc(P(r.truth).name)}.`}</p>
   <div class="card" style="min-height:200px"><div class="term">${esc(r.term)}</div><p>${esc(r.mean)}</p></div>
   <h3>Scores</h3><ul>${[...S.players].sort((a,b)=>b.score-a.score).map(p=>`<li><span>${esc(p.name)}</span><strong>${p.score}</strong></li>`).join("")}</ul>
