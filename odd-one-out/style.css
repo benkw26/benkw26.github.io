@@ -73,3 +73,4 @@ label{display:block;font-weight:650;margin:16px 0 6px}
 .nums button{border:2px solid var(--ink);min-height:64px;font-size:26px;font-weight:750}.nums .T{border-color:var(--t)}
 .tally{display:flex}.tally .side{min-width:112px;min-height:170px;display:flex;align-items:flex-end}.tally .side li{font-size:20px;letter-spacing:-.01em}
 .num{display:block;font-size:84px;font-weight:800;line-height:.95;letter-spacing:-.05em}
+.seg.two button:last-child:nth-child(odd){grid-column:1/-1}
