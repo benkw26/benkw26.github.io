@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>9up 之夜 room</title>
+<title>9up room</title>
 <meta name="description" content="A bluffing party game for 3 to 9 players, each on their own phone. Join with a room code.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+HK:wght@400;500;700;900&display=swap">
 <link rel="stylesheet" href="../style.css">
@@ -183,7 +183,7 @@ function qr(){const q=qrcode(0,"M");q.addData(link());q.make();return q.createSv
 const S={
 home(){
   const c=(new URLSearchParams(location.search).get("room")||"").toUpperCase().replace(/[^A-Z]/g,"").slice(0,5);
-  return `<h1>9up 之夜</h1><p>One player knows what the word means. Everyone else is 9upping.</p>
+  return `<h1>9up</h1><p>One player knows what the word means. Everyone else is 9upping.</p>
   <div class="fan" aria-hidden="true"><div class="nine">9up<small>9up 友</small></div><div>真<small>Truthteller</small></div><div>諗<small>Thinker</small></div></div>
   ${note?`<p role="alert"><strong>${esc(note)}</strong></p>`:""}
   <form id="join"><label for="name">Your name</label><input id="name" maxlength="20" autocomplete="off" required>
@@ -249,7 +249,7 @@ app.addEventListener("click",async e=>{
   else if(a==="sel"){sel=+x;draw()}
   else if(a==="lock")send({t:"lock",x:sel});
   else if(a==="share"){
-    try{if(navigator.share)await navigator.share({title:"9up 之夜",text:"Join room "+view.code,url:link()});else{await navigator.clipboard.writeText(link());b.textContent="Link copied"}}
+    try{if(navigator.share)await navigator.share({title:"9up",text:"Join room "+view.code,url:link()});else{await navigator.clipboard.writeText(link());b.textContent="Link copied"}}
     catch(err){if(err.name!=="AbortError")b.textContent="Send them the code "+view.code}
   }else if(a==="quit"){
     if(mode==="host"){if(!closing){closing=true;draw();return}closing=false;conns.forEach(c=>bye(c,"The host closed the room."));const p=peer;peer=null;setTimeout(()=>p?.destroy(),800);home()}
