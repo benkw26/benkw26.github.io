@@ -67,3 +67,9 @@ label{display:block;font-weight:650;margin:16px 0 6px}
 .err{color:#a3161d;font-weight:650;margin-top:10px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 [data-a=start]{position:sticky;bottom:calc(14px + env(safe-area-inset-bottom))}
+.seg.two{grid-template-columns:1fr 1fr}.seg.two button{text-align:center}
+.vote.ab button{font-size:clamp(25px,7.4vw,36px);text-align:left;overflow-wrap:break-word}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+.nums button{border:2px solid var(--ink);min-height:64px;font-size:26px;font-weight:750}.nums .T{border-color:var(--t)}
+.tally{display:flex}.tally .side{min-width:112px;min-height:170px;display:flex;align-items:flex-end}.tally .side li{font-size:20px;letter-spacing:-.01em}
+.num{display:block;font-size:84px;font-weight:800;line-height:.95;letter-spacing:-.05em}

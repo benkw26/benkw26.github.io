@@ -87,7 +87,7 @@ function takeOver() {
 
 /* ---------- host side ---------- */
 function newGame() {
-  S = { v: 0, epoch: 1, host: me.id, phase: "lobby", r: 0, n: 0, mode: "odd", decks: ["chill", "confess", "takes"], players: [], out: [], used: [], extra: 0, done: [], names: {} };
+  S = { v: 0, epoch: 1, host: me.id, phase: "lobby", r: 0, n: 0, mode: "count", opts: null, decks: ["chill", "confess", "takes", "ab"], players: [], out: [], used: [], extra: 0, done: [], names: {} };
   H = { A: {}, G: {}, seq: {}, seen: {} };
   merge(record());
 }
@@ -106,7 +106,7 @@ function merge(m) {
     }
     p.on = true;
     H.adds = H.adds || {};
-    for (const a of (m.adds || []).slice(0, 30)) if (a && a.id && a.text) H.adds["x" + a.id] = String(a.text).slice(0, 140);
+    for (const a of (m.adds || []).slice(0, 30)) if (a && a.id && a.text) H.adds["x" + a.id] = String(a.text).replace(/\|/g, "/").slice(0, 140);
     S.extra = Object.keys(H.adds).filter(k => !S.used.includes(k)).length;
     if (m.r === S.r && S.phase === "answer" && typeof m.ans === "boolean") H.A[m.id] = m.ans;
     if (m.r === S.r && S.phase === "guess" && m.guess && S.who.includes(m.id)) H.G[m.id] = m.guess;
@@ -114,7 +114,7 @@ function merge(m) {
   settle();
   if (JSON.stringify([S, H.A, H.G]) !== before) pushState();
 }
-const minPlayers = () => S.mode === "odd" ? 3 : 2;
+const minPlayers = () => S.mode === "who" ? 2 : 3;
 const needed = () => S.players.filter(p => p.on && (S.phase === "answer" || S.who.includes(p.id))).map(p => p.id);
 function settle() {
   if (S.phase !== "answer" && S.phase !== "guess") return;
@@ -136,7 +136,7 @@ function pickStatement() {
 }
 function newRound(skip) {
   clearTimeout(advTimer); advTimer = 0;
-  S.text = pickStatement(); S.r++; if (!skip) S.n++;
+  const q = pickStatement().split("|"); S.opts = q.length === 2 ? q : null; S.text = S.opts ? `${q[0]} or ${q[1]}?` : q[0]; S.r++; if (!skip) S.n++;
   S.phase = "answer"; S.done = []; S.who = []; S.split = null; S.res = null; H.A = {}; H.G = {};
   me.r = S.r; me.ans = null; me.guess = null; picks = null;
   pushState();
@@ -154,6 +154,7 @@ function advance() {
   } else if (S.phase === "guess") reveal();
 }
 function reveal() {
+  if (S.mode === "count") return revealCount();
   const A = H.A, G = H.G, pts = {}, spotted = {};
   const target = S.split ? S.split.target : null, M = S.who.filter(i => A[i] === target);
   for (const id of S.who) {
@@ -174,6 +175,15 @@ function reveal() {
   S.phase = "reveal"; S.done = []; pushState();
 }
 
+function revealCount() {   // only the total goes out, never who said what
+  const count = S.who.filter(i => H.A[i]).length, off = {}, pts = {};
+  for (const i of S.who) if (H.G[i]) off[i] = Math.abs(H.G[i].n - count);
+  const best = Math.min(...Object.values(off));
+  for (const i of S.who) { pts[i] = off[i] === 0 ? 2 : off[i] === best ? 1 : 0; const p = S.players.find(p => p.id === i); if (p) p.score += pts[i]; }
+  S.res = { count, total: S.who.length, best, pts };
+  S.phase = "reveal"; S.done = []; pushState();
+}
+
 /* ---------- joining and leaving ---------- */
 async function enter(code, name, host) {
   err = ""; if (net) net.close();
@@ -191,12 +201,13 @@ async function keepAwake() { try { if (me && !document.hidden && (!wake || wake.
 /* ---------- screens ---------- */
 const btn = (a, label, cls = "go", x = "") => `<button class="${cls}" data-a="${a}" ${x}>${label}</button>`;
 const nm = id => esc(S.names[id] || "Someone") + (id === me.id ? " (you)" : "");
-const TF = v => v ? "True" : "False";
+const TF = v => S.opts ? esc(S.opts[v ? 0 : 1]) : v ? "True" : "False";
+const tf = v => S.opts ? TF(v) : TF(v).toLowerCase();
 function vHome() {
   const c = cleanCode(location.hash.slice(1));
   return `<div class="dots" aria-hidden="true"><i></i><i></i><i class="o"></i><i></i><i></i></div>
   <h1>Odd one out</h1>
-  <p class="mt">Everyone answers true or false in secret. Then you work out who said what.</p>
+  <p class="mt">Everyone answers in secret. Then you guess how the room voted.</p>
   ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ""}
   <label for="name">Your name</label><input id="name" maxlength="16" autocomplete="off" value="${esc(savedName())}">
   <label for="code">Room code</label><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${c}" placeholder="5 letters">
@@ -225,8 +236,8 @@ function vLobby() {
   <h3>${plural(S.players.length, "player")}</h3>
   <ul class="list">${S.players.map(p => `<li class="${p.on ? "" : "off"}"><span>${nm(p.id)}</span>${p.id === S.host ? `<span class="soft">Host</span>` : ""}${p.on ? "" : "<span>Away</span>"}${S.n ? `<span class="pts">${p.score}</span>` : ""}${h && p.id !== me.id ? btn("kick", "Remove", "txt", `data-v="${p.id}" aria-label="Remove ${esc(p.name)}"`) : ""}</li>`).join("")}</ul>
   ${h ? `<h3>How to guess</h3><div class="seg">
-    ${[["odd", "Find the odd ones out", "You see the split, then pick who's in the smaller group"], ["who", "Who said what", "No hints. Guess true or false for each person"]].map(([k, a, b]) => btn("mode", `${a}<small>${b}</small>`, "", `data-v="${k}" aria-pressed="${S.mode === k}"`)).join("")}</div>
-  <h3>Statements</h3><div class="seg three">${Object.entries(DECKS).map(([k, d]) => btn("deck", d.name, "", `data-v="${k}" aria-pressed="${S.decks.includes(k)}"`)).join("")}</div>` : `<p class="mt soft">${esc(S.names[S.host])} starts the game when everyone's in.</p>`}
+    ${[["count", "How many said true?", "Guess the number. Only the total gets shown"], ["odd", "Find the odd ones out", "You see the split, then pick who's in the smaller group"], ["who", "Who said what", "No hints. Guess true or false for each person"]].map(([k, a, b]) => btn("mode", `${a}<small>${b}</small>`, "", `data-v="${k}" aria-pressed="${S.mode === k}"`)).join("")}</div>
+  <h3>Statements</h3><div class="seg two">${Object.entries(DECKS).map(([k, d]) => btn("deck", d.name, "", `data-v="${k}" aria-pressed="${S.decks.includes(k)}"`)).join("")}</div>` : `<p class="mt soft">${esc(S.names[S.host])} starts the game when everyone's in.</p>`}
   <p class="mt soft">${S.extra ? plural(S.extra, "statement") + " written by players in the pile." : "You can add your own statements too. Nobody sees who wrote them."}</p>
   ${vWrite()}
   ${h ? btn("start", short > 0 ? `Waiting for ${plural(short, "more player")}` : S.n ? "Next statement" : "Start", "go", short > 0 ? "disabled" : "") : ""}`;
@@ -239,8 +250,8 @@ const force = () => hosting() && S.done.length >= (S.phase === "answer" ? minPla
 function vAnswer() {
   const has = me.ans !== null;
   return `<p class="say">${esc(S.text)}</p>
-  <div class="vote ${has ? "has" : ""}">${[true, false].map(v => btn("ans", `${TF(v)}<small>${me.ans === v ? "Your answer" : ""}</small>`, v ? "T" : "F", `data-v="${v}" aria-pressed="${me.ans === v}"`)).join("")}</div>
-  <p class="mt" aria-live="polite">${has ? waiting() : "Be honest. Nobody sees it until the reveal."}</p>
+  <div class="vote ${has ? "has" : ""} ${S.opts ? "ab" : ""}">${[true, false].map(v => btn("ans", `${TF(v)}<small>${me.ans === v ? "Your answer" : ""}</small>`, v ? "T" : "F", `data-v="${v}" aria-pressed="${me.ans === v}"`)).join("")}</div>
+  <p class="mt" aria-live="polite">${has ? waiting() : S.mode === "count" ? "Be honest. Only the total gets shown." : "Be honest. Nobody sees it until the reveal."}</p>
   <div>${force()}${hosting() ? " " + btn("skip", "Skip this one", "txt") : ""}</div>`;
 }
 function odd() {
@@ -249,21 +260,40 @@ function odd() {
 }
 function vGuess() {
   const top = `<p class="say sm">${esc(S.text)}</p>`;
-  const split = S.split ? `<div class="split"><div class="T" style="flex-grow:${S.split.t}">${S.split.t} true</div><div class="F" style="flex-grow:${S.split.f}">${S.split.f} false</div></div>` : "";
+  const split = S.split ? `<div class="split"><div class="T" style="flex-grow:${S.split.t}">${S.split.t} ${tf(true)}</div><div class="F" style="flex-grow:${S.split.f}">${S.split.f} ${tf(false)}</div></div>` : "";
   if (!S.who.includes(me.id) || me.ans === null) return `${top}${split}<p class="mt">This round started without you. You're in for the next one.</p>`;
   if (me.guess) return `${top}${split}<h2 class="mt">Locked in</h2><p class="mt" aria-live="polite">${waiting()}</p>${force()}`;
+  if (S.mode === "count") {
+    const n = picks && picks.n;
+    return `${top}<h2 class="mt">How many of the ${S.who.length} said ${tf(true)}?</h2><p class="mt soft">Count yourself. You said ${tf(me.ans)}.</p>
+    <div class="nums">${Array.from({ length: S.who.length + 1 }, (_, i) => btn("num", i, n === i ? "T" : "", `data-v="${i}" aria-pressed="${n === i}"`)).join("")}</div>
+    ${btn("lock", picks ? "Lock in" : "Pick a number", "go", picks ? "" : "disabled")}${force()}`;
+  }
   const others = S.who.filter(i => i !== me.id);
   if (S.mode === "who") {
     picks = picks || {}; const left = others.filter(i => !(i in picks)).length;
     return `${top}<h2 class="mt">Who said what?</h2><div class="mt">${others.map(i => `<div class="who"><span>${nm(i)}</span>${[true, false].map(v => btn("tag", TF(v), picks[i] === v ? (v ? "T" : "F") : "", `data-i="${i}" data-v="${v}" aria-pressed="${picks[i] === v}" aria-label="${nm(i)}: ${TF(v)}"`)).join("")}</div>`).join("")}</div>
     ${btn("lock", left ? `${left} left to guess` : "Lock in", "go", left ? "disabled" : "")}${force()}`;
   }
-  picks = picks || []; const o = odd(), T = TF(o.target).toLowerCase(), left = o.need - picks.length;
+  picks = picks || []; const o = odd(), T = tf(o.target), left = o.need - picks.length;
   const q = o.solo ? "It's you. Pick someone to blame." : o.mine ? `You said ${T}. Who ${o.need === 1 ? "else did" : `are the other ${o.need}`}?` : o.need === 1 ? `Who said ${T}?` : `Which ${o.need} said ${T}?`;
   return `${top}${split}<h2>${q}</h2><div class="pick">${others.map(i => btn("pick", nm(i), picks.includes(i) ? (o.target ? "T" : "F") : "", `data-v="${i}" aria-pressed="${picks.includes(i)}"`)).join("")}</div>
   ${btn("lock", left ? `Pick ${left}${picks.length ? " more" : ""}` : "Lock in", "go", left ? "disabled" : "")}${force()}`;
 }
+function scores(pts) {
+  return `<h3>Scores</h3><ul class="list">${[...S.players].sort((a, b) => b.score - a.score).map(p => `<li><span>${nm(p.id)}</span>${pts[p.id] ? `<span>+${pts[p.id]}</span>` : ""}<span class="pts">${p.score}</span></li>`).join("")}</ul>
+  ${hosting() ? btn("start", "Next statement") + btn("lobby", "Players and settings", "alt") + btn("finish", "End game", "alt") : `<p class="mt soft">${esc(S.names[S.host])} picks what's next.</p>` + vWrite()}`;
+}
+function vCount() {
+  const { count, total, pts } = S.res, g = me.guess, got = pts[me.id];
+  const line = got === undefined || !g ? "" : `You guessed ${g.n}. ` + (got === 2 ? "Spot on, 2 points." : got ? "Nobody got it exactly and you were closest, 1 point." : "No points.");
+  const part = (n, v, d) => n ? `<div class="side ${v ? "T" : "F"}" style="flex:${n}"><ul><li style="--d:${d}"><b class="num">${n}</b>${tf(v)}</li></ul></div>` : "";
+  return `<p class="say sm">${esc(S.text)}</p><h2 class="mt after" style="--d:700">${count === total ? "Everyone" : count ? `${count} of ${total}` : "Nobody"} said ${tf(true)}</h2>
+  <div class="out tally">${part(count, true, 700)}${part(total - count, false, 700)}</div>
+  <div class="after" style="--d:1500"><p class="mt"><b>${line}</b></p>${scores(pts)}</div>`;
+}
 function vReveal() {
+  if (S.mode === "count") return vCount();
   const R = S.res, side = v => S.who.filter(i => R.A[i] === v);
   const small = side(true).length <= side(false).length, order = [!small, small];   // smaller group lands last
   const all = !side(true).length || !side(false).length;
@@ -273,13 +303,11 @@ function vReveal() {
   const note = i => { const [a, b] = R.spotted[i]; return b && (S.mode === "who" || R.A[i] === R.target) ? `<small>${a === b ? (b === 1 ? "Guessed right" : `All ${b} guessed right`) : a ? `${a} of ${b} guessed right` : "Nobody guessed it"}</small>` : ""; };
   const got = R.pts[me.id], line = got === undefined ? "" : all && S.mode === "odd" ? "No odd one out this time, so no points." :
     solo === me.id ? (got ? "You fooled most of them. 1 point." : "They saw through you. No points.") : got ? `You got ${plural(got, "point")}.` : "No points for you this round.";
-  const top = [...S.players].sort((a, b) => b.score - a.score);
   return `<p class="say sm">${esc(S.text)}</p>
-  ${all ? `<h2 class="mt">Everyone said ${TF(side(true).length > 0).toLowerCase()}</h2>` : ""}
+  ${all ? `<h2 class="mt">Everyone said ${tf(side(true).length > 0)}</h2>` : ""}
   <div class="out">${[true, false].filter(v => side(v).length).map(v => `<div class="side ${v ? "T" : "F"}"><p>${TF(v)}</p><ul>${side(v).map(i => `<li style="--d:${delay[i]}">${nm(i)}${note(i)}</li>`).join("")}</ul></div>`).join("")}</div>
   <div class="after" style="--d:${d}"><p class="mt"><b>${line}</b></p>
-  <h3>Scores</h3><ul class="list">${top.map(p => `<li><span>${nm(p.id)}</span>${R.pts[p.id] ? `<span>+${R.pts[p.id]}</span>` : ""}<span class="pts">${p.score}</span></li>`).join("")}</ul>
-  ${hosting() ? btn("start", "Next statement") + btn("lobby", "Players and settings", "alt") + btn("finish", "End game", "alt") : `<p class="mt soft">${esc(S.names[S.host])} picks what's next.</p>` + vWrite()}</div>`;
+  ${scores(R.pts)}</div>`;
 }
 function vFinal() {
   const top = [...S.players].sort((a, b) => b.score - a.score), win = top.filter(p => p.score === (top[0] || {}).score);
@@ -331,6 +359,7 @@ const act = {
   force() { advance(); },
   ans(b) { me.ans = b.dataset.v === "true"; render(); pushMe(); },
   pick(b) { const i = b.dataset.v, need = odd().need; picks = picks.includes(i) ? picks.filter(x => x !== i) : need === 1 ? [i] : picks.length < need ? [...picks, i] : picks; render(); },
+  num(b) { picks = { n: +b.dataset.v }; render(); },
   tag(b) { picks[b.dataset.i] = b.dataset.v === "true"; render(); },
   lock() { me.guess = picks; render(); pushMe(); },
   lobby() { S.phase = "lobby"; pushState(); },
