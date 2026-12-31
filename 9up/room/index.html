@@ -16,11 +16,14 @@ a{color:#fff;font-weight:700}form{display:grid;gap:8px}label{font-weight:700}
 <main id="app"></main>
 <script src="../cards.js"></script>
 <script src="vendor/peerjs.min.js"></script>
+<script src="vendor/mqtt.min.js"></script>
 <script src="vendor/qrcode.js"></script>
 <script>
 {
 // The host's phone owns the game. Each guest is sent only what that guest may see.
 const OPTS={},PFX="bluffnight-room-",HK="bluffroom-host",GK="bluffroom-guest",MAX=9;
+// Public message relays. They work where a network blocks direct phone-to-phone links.
+const RELAYS=["wss://broker.emqx.io:8084/mqtt","wss://broker.hivemq.com:8884/mqtt"];
 const $=i=>document.getElementById(i),app=$("app");
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const rnd=pickOne;
@@ -29,6 +32,21 @@ const put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k
 const token=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
 const clean=s=>String(s??"").trim().slice(0,20);
 let mode="home",note="",peer=null,view=null,last="",end=0,open=false,sel=null,round=-1,closing=false,busy=false;
+
+/* ---------- relay: messages are encrypted with a key made from the room code ---------- */
+const sha=async t=>new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t)));
+async function relay(url,code,topicIn,onMsg,onUp){
+  const base="nineup/"+[...await sha("9up-room:"+code)].slice(0,12).map(b=>b.toString(16).padStart(2,"0")).join("")+"/";
+  const key=await crypto.subtle.importKey("raw",await sha("9up-key:"+code),"AES-GCM",false,["encrypt","decrypt"]);
+  const cl=mqtt.connect(url,{clientId:"nineup"+token().slice(0,14),keepalive:15,connectTimeout:8000,reconnectPeriod:3000,resubscribe:false});
+  let out=Promise.resolve(),inn=out;
+  cl.on("connect",()=>cl.subscribe(base+topicIn,{qos:1},e=>{if(!e)onUp()}));
+  cl.on("error",()=>{});
+  cl.on("message",(t,p)=>{inn=inn.then(async()=>{const b=new Uint8Array(p);onMsg(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},key,b.slice(12)))))}).catch(()=>{})});
+  return {up:()=>cl.connected,end(){out.finally(()=>cl.end())},send(topic,m){out=out.then(async()=>{
+    const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(m))));
+    const b=new Uint8Array(12+c.length);b.set(iv);b.set(c,12);if(cl.connected)cl.publish(base+topic,mqtt.Buffer?mqtt.Buffer.from(b):b,{qos:1})}).catch(()=>{})}};
+}
 
 /* ---------- host ---------- */
 let H=null;const conns=new Map(),seen=new Map();
@@ -104,7 +122,7 @@ function accept(c){
       tok=k;const old=conns.get(k);conns.set(k,c);if(old&&old!==c)old.close();
       p.on=true;p.name=name;seen.set(k,Date.now());return push();
     }
-    const p=H.players.find(q=>q.tok===tok);if(!p||conns.get(tok)!==c)return;
+    const p=H.players.find(q=>q.tok===tok);if(!p||conns.get(tok)!==c){if(m.t==="ping"&&!tok)c.send({t:"who"});return}
     seen.set(tok,Date.now());
     if(!p.on){p.on=true;push()}
     if(m.t==="ping")c.send({t:"pong"});else act(p,m);
@@ -112,64 +130,78 @@ function accept(c){
   c.on("close",()=>{const p=H?.players.find(q=>q.tok===tok);if(p&&conns.get(tok)===c){conns.delete(tok);p.on=false;push()}});
   c.on("error",()=>{});
 }
-function openHost(fresh){
-  mode="host";peer?.destroy();
-  const me=peer=new Peer(PFX+H.code,OPTS);let ok=false;
-  net("Opening the room…");
-  me.on("open",()=>{if(me!==peer)return;ok=true;busy=false;net("");push()});
-  me.on("connection",accept);
-  me.on("disconnected",()=>{if(me===peer&&!me.destroyed&&ok){net("Reconnecting…");setTimeout(()=>me===peer&&!me.destroyed&&me.disconnected&&me.reconnect(),2000)}});
-  me.on("error",e=>{
-    if(me!==peer)return;
-    if(e.type==="unavailable-id"){if(fresh)H.code=mkcode();setTimeout(()=>me===peer&&openHost(fresh),fresh?0:3000);return}
-    if(e.type==="peer-unavailable")return;
-    if(["browser-incompatible"].includes(e.type)){net("This browser can't host a room. Try Safari or Chrome.");return}
-    net("Can't reach the connection service. Trying again…");
-    if(!ok||me.destroyed)setTimeout(()=>me===peer&&openHost(fresh),4000);
-  });
-  if(!fresh)push();
+let hubs=[],gen=0;
+const hostUp=()=>hubs.some(h=>h.up())||!!(peer?.open&&!peer.disconnected);
+function hostNet(){if(mode==="host")net(hostUp()?"":"Connecting the room…")}
+function stopHost(){gen++;hubs.forEach(h=>h.end());hubs=[];peer?.destroy();peer=null}
+function openHost(){
+  stopHost();mode="host";const g=gen;busy=false;
+  for(const url of RELAYS){
+    const links=new Map();let hub;
+    relay(url,H.code,"h",({s,m})=>{
+      if(g!==gen||typeof s!=="string")return;
+      let c=links.get(s);
+      if(!c){const f={};c={open:true,on(e,h){f[e]=h},send(x){if(c.open)hub.send("g/"+s,x)},close(){c.open=false},got:x=>c.open&&f.data?.(x)};links.set(s,c);accept(c)}
+      c.got(m);
+    },hostNet).then(h=>{hub=h;if(g!==gen)h.end();else hubs.push(h)}).catch(()=>{});
+  }
+  openPeer(g);push();hostNet();
+}
+function openPeer(g){
+  peer?.destroy();const me=peer=new Peer(PFX+H.code,OPTS);
+  me.on("open",hostNet);me.on("connection",accept);
+  me.on("disconnected",()=>{hostNet();setTimeout(()=>g===gen&&me===peer&&!me.destroyed&&me.disconnected&&me.reconnect(),3000)});
+  me.on("error",e=>{if(g===gen&&me===peer&&e.type!=="peer-unavailable"&&e.type!=="browser-incompatible"&&(me.destroyed||!me.open))setTimeout(()=>g===gen&&me===peer&&openPeer(g),5000)});
 }
 const mkcode=()=>[...crypto.getRandomValues(new Uint8Array(5))].map(b=>"ABCDEFGHJKLMNPQRSTUVWXYZ"[b%24]).join("");
 
 /* ---------- guest ---------- */
-let G=null,conn=null,heard=0;
+let G=null,conn=null,heard=0,way=0,tries=0,got=true;
+// Ways in, tried in turn: each relay, then a direct link. The one that works is kept.
 function connect(){
-  peer?.destroy();heard=Date.now();conn=null;
-  const me=peer=new Peer(OPTS);net(view?"Reconnecting…":"Joining "+G.code+"…");
-  me.on("open",()=>{
-    if(me!==peer)return;
-    const c=conn=me.connect(PFX+G.code,{reliable:true});
-    c.on("open",()=>c.send({t:"hi",tok:G.tok,name:G.name}));
-    c.on("data",m=>{
-      if(c!==conn||!m)return;heard=Date.now();
-      if(m.t==="state"){net("");busy=false;put(GK,G);show(m.v)}
-      if(m.t==="bye")home(String(m.why||"The room has closed."));
-    });
-    c.on("close",()=>{if(c===conn)heard=Math.min(heard,Date.now()-11000)});
-  });
-  me.on("error",e=>{
-    if(me!==peer)return;
-    if(e.type==="peer-unavailable"&&!view&&!G.back)return home(`No open room called ${G.code}. Check the code, and that the host has the game open.`);
-    net(e.type==="peer-unavailable"?"Waiting for the host's phone…":"Connection trouble. Trying again…");
-  });
+  if(!got){way=(way+1)%(RELAYS.length+1);tries++}
+  if(tries>RELAYS.length&&!view&&!G.back)return home(`Couldn't reach room ${G.code}. Check the code, and that the host has the game open on their screen.`);
+  got=false;stopGuest();heard=Date.now();const g=gen;
+  net(view?"Reconnecting…":`Joining ${G.code}…${tries?" trying another way":""}`);
+  const hi=()=>conn?.send({t:"hi",tok:G.tok,name:G.name});
+  const data=m=>{
+    if(g!==gen||!m)return;heard=Date.now();
+    if(m.t==="who")hi();
+    if(m.t==="state"){got=true;tries=0;net("");busy=false;put(GK,G);show(m.v)}
+    if(m.t==="bye")home(String(m.why||"The room has closed."));
+  };
+  if(way<RELAYS.length){
+    const s=token();
+    relay(RELAYS[way],G.code,"g/"+s,data,()=>{if(g===gen){conn.open=true;hi()}}).then(h=>{
+      if(g!==gen)return h.end();
+      conn={open:false,send:m=>h.send("h",{s,m}),close:()=>h.end()};
+    }).catch(()=>{});
+  }else{
+    const me=peer=new Peer(OPTS);
+    me.on("open",()=>{if(g!==gen)return;const c=conn=me.connect(PFX+G.code,{reliable:true});
+      c.on("open",hi);c.on("data",data);c.on("close",()=>{if(g===gen)heard=0})});
+    me.on("error",()=>{});
+  }
 }
+function stopGuest(){gen++;try{conn?.close()}catch{}conn=null;peer?.destroy();peer=null}
 setInterval(()=>{
   if(mode==="guest"){
-    if(Date.now()-heard>12000)connect();else if(conn?.open)conn.send({t:"ping"});
+    if(Date.now()-heard>(got?12000:9000))connect();else if(got&&conn?.open)conn.send({t:"ping"});
   }else if(mode==="host"){
     let ch=false;for(const p of H.players)if(p.id!==1&&p.on&&Date.now()-(seen.get(p.tok)||0)>16000){p.on=false;ch=true}
-    if(ch)push();
+    if(ch)push();hostNet();
   }
-},4000);
+},3000);
 let lockRef=null;
 async function awake(){try{if(mode!=="home"&&!document.hidden&&(!lockRef||lockRef.released))lockRef=await navigator.wakeLock?.request("screen")}catch{}}
-document.addEventListener("visibilitychange",()=>{if(document.hidden)return;awake();
+let hid=0;
+document.addEventListener("visibilitychange",()=>{if(document.hidden){hid=Date.now();return}awake();
   if(mode==="guest"&&(!conn?.open||Date.now()-heard>6000))connect();
-  if(mode==="host"){H.players.forEach(p=>seen.set(p.tok,Date.now()));if(peer.destroyed)openHost(false);else if(peer.disconnected)peer.reconnect()}});
+  if(mode==="host"){H.players.forEach(p=>seen.set(p.tok,Date.now()));if(!hostUp()||Date.now()-hid>10000)openHost()}});
 
 /* ---------- screen ---------- */
 function net(t){$("net").textContent=t;$("net").hidden=!t}
-function home(why){mode="home";note=why||"";peer?.destroy();peer=null;conn=null;H=G=view=null;last="";busy=false;put(HK,null);put(GK,null);conns.clear();net("");draw()}
+function home(why){const mode2=mode;mode="home";note=why||"";if(mode2==="host")stopHost();else stopGuest();way=tries=0;got=true;H=G=view=null;last="";busy=false;put(HK,null);put(GK,null);conns.clear();net("");draw()}
 function send(m){m.n=view.n;if(mode==="host")act(H.players[0],m);else if(conn?.open)conn.send(m);else net("Reconnecting…")}
 function show(v){
   end=Date.now()+(v.left||0);
@@ -244,7 +276,7 @@ app.addEventListener("click",async e=>{
   if(a==="create"){
     const name=clean($("name").value);if(!name){note="Enter your name first.";draw();$("name").focus();return}
     busy=true;note="";H={code:mkcode(),players:[{id:1,tok:token(),name,score:0,on:true}],nid:2,decks:["en"],level:0,mins:3,used:[],phase:"lobby",r:null,n:0,lastThinker:0};
-    draw();openHost(true);
+    openHost();
   }else if(a==="flip"){open=!open;draw()}
   else if(a==="sel"){sel=+x;draw()}
   else if(a==="lock")send({t:"lock",x:sel});
@@ -253,7 +285,7 @@ app.addEventListener("click",async e=>{
     catch(err){if(err.name!=="AbortError")b.textContent="Send them the code "+view.code}
   }else if(a==="quit"){
     if(mode==="host"){if(!closing){closing=true;draw();return}closing=false;conns.forEach(c=>bye(c,"The host closed the room."));const p=peer;peer=null;setTimeout(()=>p?.destroy(),800);home()}
-    else{const p=peer;if(conn?.open)conn.send({t:"leave"});peer=null;setTimeout(()=>p?.destroy(),500);home()}
+    else{if(conn?.open)conn.send({t:"leave"});setTimeout(()=>home(),300)}
   }else send({t:a,x});
 });
 app.addEventListener("submit",e=>{
@@ -263,7 +295,7 @@ app.addEventListener("submit",e=>{
 });
 // Refreshing a phone puts it back in its room
 const h=get(HK),g=get(GK),q=(new URLSearchParams(location.search).get("room")||"").toUpperCase();
-if(h?.code&&(!q||q===h.code)){H=h;H.players.forEach(p=>{p.on=p.id===1;seen.set(p.tok,Date.now())});openHost(false)}
+if(h?.code&&(!q||q===h.code)){H=h;H.players.forEach(p=>{p.on=p.id===1;seen.set(p.tok,Date.now())});openHost()}
 else if(g?.code&&(!q||q===g.code)){G={...g,back:true};mode="guest";busy=true;draw();connect()}
 else draw();
 }
